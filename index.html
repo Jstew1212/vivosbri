@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestor de Vivos - Ventas y Sorteos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#fff1f2',
+                            100: '#ffe4e6',
+                            200: '#fecdd3',
+                            500: '#f43f5e',
+                            600: '#e11d48',
+                            700: '#be123c',
+                        },
+                        plum: {
+                            600: '#7c3aed',
+                            700: '#6d28d9',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f8fafc;
+            color: #0f172a;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Animación suave para el ganador y notificaciones */
+        @keyframes popIn {
+            0% { transform: scale(0.9); opacity: 0; }
+            70% { transform: scale(1.03); }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(225, 29, 72, 0.4); }
+            50% { box-shadow: 0 0 0 12px rgba(225, 29, 72, 0); }
+        }
+        .winner-glow {
+            animation: pulseGlow 2s infinite;
+        }
+        /* Ocultar flechas en inputs numéricos */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+    </style>
+</head>
+<body class="min-h-screen pb-16">
+
+    <!-- Notificación Toast Flotante -->
+    <div id="toast-container" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 flex flex-col gap-2 w-[92%] max-w-md pointer-events-none"></div>
+
+    <!-- Modal de Confirmación Personalizado (Sin alert/confirm nativo) -->
+    <div id="confirm-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl animate-pop">
+            <h3 id="modal-title" class="text-lg font-bold text-slate-900 mb-2">¿Estás segura?</h3>
+            <p id="modal-message" class="text-slate-600 text-sm mb-6">Esta acción no se puede deshacer.</p>
+            <div class="flex gap-3 justify-end">
+                <button id="modal-cancel" class="px-4 py-2.5 rounded-xl font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">Cancelar</button>
+                <button id="modal-confirm" class="px-4 py-2.5 rounded-xl font-semibold text-white bg-brand-600 hover:bg-brand-700 transition">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para Editar Teléfono Rápido -->
+    <div id="phone-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl animate-pop">
+            <h3 class="text-lg font-bold text-slate-900 mb-1">Teléfono de Clienta</h3>
+            <p id="phone-modal-client" class="text-sm font-medium text-brand-600 mb-4"></p>
+            <input type="tel" id="phone-modal-input" placeholder="Ej: 099 123 456" class="w-full px-4 py-3 text-lg rounded-xl border-2 border-slate-200 focus:border-brand-500 focus:outline-none mb-5">
+            <div class="flex gap-3 justify-end">
+                <button onclick="closePhoneModal()" class="px-4 py-2.5 rounded-xl font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition">Cancelar</button>
+                <button onclick="savePhoneModal()" class="px-5 py-2.5 rounded-xl font-semibold text-white bg-brand-600 hover:bg-brand-700 transition">Guardar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- CABECERA SUPERIOR STICKY -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-4xl mx-auto px-3 sm:px-6 py-3">
+            <!-- Fila 1: Título editable y botón Nuevo Vivo -->
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2 flex-1 min-w-0">
+                    <span class="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-brand-100 text-brand-600 shrink-0">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                    </span>
+                    <input type="text" id="live-title" aria-label="Título del vivo"
+                        class="font-extrabold text-lg sm:text-xl text-slate-900 bg-transparent border-b-2 border-transparent hover:border-slate-300 focus:border-brand-500 focus:outline-none px-1 py-0.5 w-full truncate transition"
+                        value="Vivo de Ropa">
+                </div>
+                <button onclick="confirmResetLive()" class="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 bg-slate-100 hover:bg-rose-50 hover:text-brand-600 transition border border-slate-200">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+                    <span>Nuevo Vivo</span>
+                </button>
+            </div>
+
+            <!-- Fila 2: Tarjetas de Resumen en Tiempo Real -->
+            <div class="grid grid-cols-3 gap-2 sm:gap-3">
+                <!-- Total Recaudado -->
+                <div class="bg-gradient-to-br from-brand-600 to-rose-700 text-white rounded-xl p-2.5 sm:p-3 shadow-sm">
+                    <div class="text-[11px] sm:text-xs font-medium text-rose-100 uppercase tracking-wider">Total Vivo</div>
+                    <div id="stat-total" class="text-lg sm:text-2xl font-black tracking-tight mt-0.5">$0</div>
+                </div>
+
+                <!-- Cantidad de Clientas -->
+                <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 sm:p-3">
+                    <div class="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase tracking-wider">Clientas</div>
+                    <div class="flex items-baseline gap-1.5 mt-0.5">
+                        <span id="stat-clients" class="text-lg sm:text-2xl font-extrabold text-slate-900">0</span>
+                        <span id="stat-items" class="text-xs text-slate-500 font-medium">(0 prendas)</span>
+                    </div>
+                </div>
+
+                <!-- Mayor Compra (Ganadora del regalo) -->
+                <div class="bg-amber-50 border border-amber-200 rounded-xl p-2.5 sm:p-3 relative overflow-hidden">
+                    <div class="flex items-center gap-1 text-[11px] sm:text-xs font-bold text-amber-800 uppercase tracking-wider">
+                        <span>👑 Mayor Compra</span>
+                    </div>
+                    <div id="stat-top-name" class="text-xs sm:text-sm font-extrabold text-slate-900 truncate mt-0.5">—</div>
+                    <div id="stat-top-amount" class="text-xs sm:text-sm font-black text-amber-700">$0</div>
+                </div>
+            </div>
+
+            <!-- Fila 3: Navegación Principal (2 Pestañas Grandes) -->
+            <div class="grid grid-cols-2 gap-2 mt-3 bg-slate-100 p-1 rounded-xl">
+                <button id="tab-btn-sales" onclick="switchTab('sales')" class="py-2.5 px-3 rounded-lg font-bold text-sm sm:text-base transition flex items-center justify-center gap-2 bg-white text-brand-600 shadow-sm">
+                    <span>🛍️ 1. Ventas</span>
+                    <span id="badge-sales-count" class="bg-brand-100 text-brand-700 text-xs font-extrabold px-2 py-0.5 rounded-full">0</span>
+                </button>
+                <button id="tab-btn-raffle" onclick="switchTab('raffle')" class="py-2.5 px-3 rounded-lg font-bold text-sm sm:text-base transition flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900">
+                    <span>🎁 2. Sorteo Compartidos</span>
+                    <span id="badge-raffle-count" class="bg-slate-200 text-slate-700 text-xs font-extrabold px-2 py-0.5 rounded-full">0</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <main class="max-w-4xl mx-auto px-3 sm:px-6 pt-4">
+
+        <!-- ========================================== -->
+        <!-- PESTAÑA 1: VENTAS Y CLIENTAS               -->
+        <!-- ========================================== -->
+        <section id="view-sales" class="space-y-5">
+
+            <!-- Formulario Rápido de Carga -->
+            <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="text-base sm:text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-brand-500"></span>
+                        Anotar Nueva Prenda
+                    </h2>
+                    <span id="existing-client-indicator" class="hidden text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full">
+                        ✓ Suma a clienta existente
+                    </span>
+                </div>
+
+                <form id="sale-form" class="space-y-3" autocomplete="off">
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        <!-- Nombre con autocompletado -->
+                        <div class="sm:col-span-7 relative">
+                            <label class="block text-xs font-bold text-slate-600 mb-1">Nombre de la clienta *</label>
+                            <input type="text" id="input-name" required placeholder="Ej: Pao Morales"
+                                class="w-full px-3.5 py-3 text-base font-semibold rounded-xl border-2 border-slate-200 focus:border-brand-500 focus:outline-none transition">
+                            <!-- Dropdown custom de sugerencias rápidas -->
+                            <div id="name-suggestions" class="hidden absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-20 max-h-48 overflow-y-auto divide-y divide-slate-100"></div>
+                        </div>
+
+                        <!-- Teléfono Opcional -->
+                        <div class="sm:col-span-5">
+                            <label class="block text-xs font-bold text-slate-600 mb-1">Teléfono (opcional)</label>
+                            <input type="tel" id="input-phone" placeholder="Ej: 099 123 456"
+                                class="w-full px-3.5 py-3 text-base rounded-xl border-2 border-slate-200 focus:border-brand-500 focus:outline-none transition">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-12 gap-3">
+                        <!-- Precio -->
+                        <div class="col-span-6 sm:col-span-5">
+                            <label class="block text-xs font-bold text-slate-600 mb-1">Precio ($) *</label>
+                            <div class="relative">
+                                <span class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-black text-lg">$</span>
+                                <input type="number" id="input-price" required min="1" step="any" inputmode="numeric" placeholder="200"
+                                    class="w-full pl-8 pr-3 py-3 text-xl font-black text-slate-900 rounded-xl border-2 border-slate-200 focus:border-brand-500 focus:outline-none transition">
+                            </div>
+                        </div>
+
+                        <!-- Nota / Código -->
+                        <div class="col-span-6 sm:col-span-7">
+                            <label class="block text-xs font-bold text-slate-600 mb-1">Código / Nota (opcional)</label>
+                            <input type="text" id="input-note" placeholder="Ej: Rojo, Buzo, J"
+                                class="w-full px-3.5 py-3 text-base rounded-xl border-2 border-slate-200 focus:border-brand-500 focus:outline-none transition">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="w-full py-3.5 px-6 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-[0.99] text-white font-extrabold text-base sm:text-lg shadow-md shadow-brand-500/20 transition flex items-center justify-center gap-2">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
+                        <span>Agregar Venta</span>
+                    </button>
+                </form>
+            </div>
+
+            <!-- Barra de Búsqueda y Orden -->
+            <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center justify-between">
+                <div class="relative flex-1">
+                    <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                    <input type="text" id="search-clients" placeholder="Buscar clienta por nombre..."
+                        class="w-full pl-10 pr-4 py-2.5 text-sm bg-white rounded-xl border border-slate-200 focus:border-brand-500 focus:outline-none">
+                </div>
+                <div class="flex items-center gap-2">
+                    <label for="sort-clients" class="text-xs font-bold text-slate-500 whitespace-nowrap">Ordenar:</label>
+                    <select id="sort-clients" class="bg-white border border-slate-200 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 focus:border-brand-500 focus:outline-none flex-1 sm:flex-initial">
+                        <option value="recent">Última compra</option>
+                        <option value="highest">Mayor monto ($)</option>
+                        <option value="alpha">Alfabético (A-Z)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- Lista de Tarjetas de Clientas -->
+            <div id="clients-list" class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <!-- Se renderiza dinámicamente -->
+            </div>
+
+            <!-- Estado Vacío Ventas -->
+            <div id="empty-sales" class="bg-white rounded-2xl border-2 border-dashed border-slate-200 p-8 text-center">
+                <div class="text-4xl mb-2">👗</div>
+                <h3 class="text-base font-bold text-slate-800">Todavía no hay ventas anotadas</h3>
+                <p class="text-sm text-slate-500 mt-1">Anota el nombre y precio de la primera clienta arriba para empezar.</p>
+            </div>
+
+            <!-- Botón Final: Copiar Resumen Completo del Vivo -->
+            <div id="summary-footer-box" class="hidden pt-2">
+                <button onclick="copyFullSummary()" class="w-full py-3.5 px-5 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm sm:text-base shadow-md transition flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5 text-brand-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
+                    <span>Copiar Resumen Completo del Vivo</span>
+                </button>
+            </div>
+
+        </section>
+
+        <!-- ========================================== -->
+        <!-- PESTAÑA 2: SORTEO COMPARTIDOS              -->
+        <!-- ========================================== -->
+        <section id="view-raffle" class="hidden space-y-5">
+
+            <!-- Panel de Sorteo en Vivo -->
+            <div class="bg-gradient-to-br from-violet-700 via-plum-600 to-brand-600 rounded-2xl p-5 sm:p-6 text-white shadow-lg">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <span class="inline-block px-2.5 py-0.5 rounded-full bg-white/20 text-xs font-bold uppercase tracking-wider mb-1">Premio por Compartir</span>
+                        <h2 class="text-xl sm:text-2xl font-black">Sorteo en Vivo</h2>
+                    </div>
+                    <div class="text-right">
+                        <span class="text-xs text-purple-200 block">Participantes</span>
+                        <span id="raffle-active-count" class="text-2xl font-black">0</span>
+                    </div>
+                </div>
+
+                <!-- Caja de Resultado / Ruleta -->
+                <div id="raffle-display-box" class="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-5 text-center my-4 min-h-[140px] flex flex-col items-center justify-center transition">
+                    <div id="raffle-idle-msg" class="text-purple-100 text-sm sm:text-base font-medium">
+                        Anota a las personas que comparten el vivo abajo y presiona el botón para sortear al azar.
+                    </div>
+
+                    <!-- Vista durante animación o ganador -->
+                    <div id="raffle-result-content" class="hidden w-full">
+                        <div id="raffle-status-label" class="text-xs font-extrabold uppercase tracking-widest text-amber-300 mb-1">🎉 ¡GANADOR/A DEL SORTEO! 🎉</div>
+                        <div id="raffle-winner-number" class="inline-flex items-center justify-center px-4 py-1 rounded-full bg-amber-400 text-slate-950 font-black text-2xl sm:text-3xl shadow-md mb-2">
+                            #1
+                        </div>
+                        <div id="raffle-winner-name" class="text-2xl sm:text-4xl font-black text-white tracking-tight break-words">
+                            Nombre Ganador
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Botón Principal Sortear -->
+                <button id="btn-draw-winner" onclick="startRaffleDraw()" class="w-full py-4 px-6 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.99] text-slate-950 font-black text-lg sm:text-xl shadow-lg transition flex items-center justify-center gap-2">
+                    <span>🎲 SORTEAR GANADOR</span>
+                </button>
+
+                <!-- Controles Post-Sorteo (Si está o no está mirando el vivo) -->
+                <div id="raffle-post-actions" class="hidden mt-3 pt-3 border-t border-white/20 grid grid-cols-1 sm:grid-cols-2 gap-2.5 animate-pop">
+                    <button onclick="confirmWinnerPresent()" class="py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white font-extrabold text-sm shadow transition flex items-center justify-center gap-1.5">
+                        <span>✅ ¡Está mirando! Confirmar</span>
+                    </button>
+                    <button onclick="removeAbsentAndRedraw()" class="py-3 px-4 rounded-xl bg-rose-950/80 hover:bg-rose-950 text-rose-100 border border-rose-400/40 font-bold text-sm transition flex items-center justify-center gap-1.5">
+                        <span>❌ No está -> Eliminar y re-sortear</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Formulario para anotar quien compartió -->
+            <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200">
+                <h3 class="text-base font-extrabold text-slate-900 mb-2.5">Anotar persona que compartió</h3>
+                <form id="sharer-form" class="flex gap-2" autocomplete="off">
+                    <input type="text" id="input-sharer" required placeholder="Nombre de quien compartió..."
+                        class="flex-1 px-4 py-3 text-base font-semibold rounded-xl border-2 border-slate-200 focus:border-plum-600 focus:outline-none transition">
+                    <button type="submit" class="px-5 py-3 rounded-xl bg-plum-600 hover:bg-plum-700 text-white font-extrabold text-base shadow-sm transition shrink-0">
+                        + Agregar
+                    </button>
+                </form>
+            </div>
+
+            <!-- Lista Numerada de Compartidos -->
+            <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-sm border border-slate-200">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-base font-extrabold text-slate-900">Lista de Participantes (1x1)</h3>
+                    <span id="sharers-total-label" class="text-xs font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-full">0 anotados</span>
+                </div>
+
+                <div id="sharers-list" class="divide-y divide-slate-100">
+                    <!-- Se renderiza dinámicamente -->
+                </div>
+
+                <div id="empty-sharers" class="py-8 text-center text-slate-500 text-sm">
+                    Aún no hay personas anotadas en el sorteo de compartidos.
+                </div>
+
+                <!-- Historial de descartados por no estar en el vivo -->
+                <div id="absent-log-box" class="hidden mt-5 pt-4 border-t border-slate-100">
+                    <div class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Eliminados por no estar en el vivo:</div>
+                    <div id="absent-list" class="flex flex-wrap gap-1.5"></div>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <script>
+        // ==========================================
+        // ESTADO Y PERSISTENCIA (localStorage)
+        // ==========================================
+        const STORAGE_KEY = 'gestor_vivo_ropa_v1';
+
+        function getTodayFormatted() {
+            const dias = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+            const hoy = new Date();
+            const diaSemana = dias[hoy.getDay()];
+            const d = String(hoy.getDate()).padStart(2, '0');
+            const m = String(hoy.getMonth() + 1).padStart(2, '0');
+            return `Vivo ${diaSemana} ${d}/${m}`;
+        }
+
+        let state = {
+            title: getTodayFormatted(),
+            clients: [], // { id, name, phone, items: [{ id, price, note, timestamp }], updatedAt }
+            sharers: [], // { id, name }
+            absentSharers: [], // [ 'Nombre' ]
+            currentWinnerId: null,
+            winnerConfirmed: false
+        };
+
+        function loadState() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEY);
+                if (saved) {
+                    const parsed = JSON.parse(saved);
+                    state = { ...state, ...parsed };
+                }
+            } catch (e) {
+                console.error('Error cargando datos guardados:', e);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+                console.error('Error guardando datos:', e);
+            }
+        }
+
+        // ==========================================
+        // UTILIDADES DE UI Y FORMATO
+        // ==========================================
+        function formatMoney(amount) {
+            return '$' + Number(amount || 0).toLocaleString('es-UY');
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = type === 'error' 
+                ? 'bg-rose-600 text-white' 
+                : type === 'info' 
+                    ? 'bg-slate-800 text-white' 
+                    : 'bg-emerald-600 text-white';
+            
+            toast.className = `${colors} px-4 py-3 rounded-xl shadow-lg font-semibold text-sm text-center animate-pop`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.25s ease';
+                setTimeout(() => toast.remove(), 250);
+            }, 2600);
+        }
+
+        // Modal de confirmación custom
+        let confirmCallback = null;
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+            confirmCallback = onConfirm;
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('confirm-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            confirmCallback = null;
+        }
+
+        document.getElementById('modal-cancel').addEventListener('click', closeConfirmModal);
+        document.getElementById('modal-confirm').addEventListener('click', () => {
+            if (confirmCallback) confirmCallback();
+            closeConfirmModal();
+        });
+
+        // Copiar al portapapeles compatible con iFrames y móviles
+        function copyTextToClipboard(text) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.focus();
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('📋 Copiado al portapapeles');
+            } catch (err) {
+                showToast('No se pudo copiar automáticamente', 'error');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        function normalizeString(str) {
+            return str.trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // ==========================================
+        // NAVEGACIÓN DE PESTAÑAS
+        // ==========================================
+        function switchTab(tab) {
+            const salesView = document.getElementById('view-sales');
+            const raffleView = document.getElementById('view-raffle');
+            const btnSales = document.getElementById('tab-btn-sales');
+            const btnRaffle = document.getElementById('tab-btn-raffle');
+
+            if (tab === 'sales') {
+                salesView.classList.remove('hidden');
+                raffleView.classList.add('hidden');
+                btnSales.className = 'py-2.5 px-3 rounded-lg font-bold text-sm sm:text-base transition flex items-center justify-center gap-2 bg-white text-brand-600 shadow-sm';
+                btnRaffle.className = 'py-2.5 px-3 rounded-lg font-bold text-sm sm:text-base transition flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900';
+            } else {
+                salesView.classList.add('hidden');
+                raffleView.classList.remove('hidden');
+                btnRaffle.className = 'py-2.5 px-3 rounded-lg font-bold text-sm sm:text-base transition flex items-center justify-center gap-2 bg-white text-plum-600 shadow-sm';
+                btnSales.className = 'py-2.5 px-3 rounded-lg font-bold text-sm sm:text-base transition flex items-center justify-center gap-2 text-slate-600 hover:text-slate-900';
+            }
+        }
+
+        // ==========================================
+        // LÓGICA DE VENTAS Y CLIENTAS
+        // ==========================================
+        const inputName = document.getElementById('input-name');
+        const inputPhone = document.getElementById('input-phone');
+        const inputPrice = document.getElementById('input-price');
+        const inputNote = document.getElementById('input-note');
+        const suggestionsBox = document.getElementById('name-suggestions');
+        const existingIndicator = document.getElementById('existing-client-indicator');
+
+        // Detectar si el nombre coincide con clienta existente y mostrar sugerencias
+        inputName.addEventListener('input', () => {
+            const val = inputName.value.trim();
+            const normVal = normalizeString(val);
+
+            // Verificar coincidencia exacta
+            const exactMatch = state.clients.find(c => normalizeString(c.name) === normVal);
+            if (exactMatch && val.length > 0) {
+                existingIndicator.classList.remove('hidden');
+                if (exactMatch.phone && !inputPhone.value) {
+                    inputPhone.value = exactMatch.phone;
+                }
+            } else {
+                existingIndicator.classList.add('hidden');
+            }
+
+            // Filtrar sugerencias
+            if (!val) {
+                suggestionsBox.classList.add('hidden');
+                return;
+            }
+
+            const matches = state.clients.filter(c => normalizeString(c.name).includes(normVal));
+            if (matches.length === 0 || (matches.length === 1 && normalizeString(matches[0].name) === normVal)) {
+                suggestionsBox.classList.add('hidden');
+                return;
+            }
+
+            suggestionsBox.innerHTML = matches.map(c => {
+                const total = c.items.reduce((sum, i) => sum + i.price, 0);
+                return `
+                    <button type="button" onclick="selectSuggestion('${c.id}')" class="w-full text-left px-3.5 py-2.5 hover:bg-brand-50 flex items-center justify-between transition">
+                        <div>
+                            <div class="font-bold text-sm text-slate-900">${escapeHtml(c.name)}</div>
+                            ${c.phone ? `<div class="text-xs text-slate-500">${escapeHtml(c.phone)}</div>` : ''}
+                        </div>
+                        <span class="text-xs font-extrabold text-brand-600 bg-brand-50 px-2 py-1 rounded-lg">${formatMoney(total)}</span>
+                    </button>
+                `;
+            }).join('');
+            suggestionsBox.classList.remove('hidden');
+        });
+
+        // Cerrar sugerencias al tocar fuera
+        document.addEventListener('click', (e) => {
+            if (!inputName.contains(e.target) && !suggestionsBox.contains(e.target)) {
+                suggestionsBox.classList.add('hidden');
+            }
+        });
+
+        function selectSuggestion(clientId) {
+            const client = state.clients.find(c => c.id === clientId);
+            if (!client) return;
+            inputName.value = client.name;
+            inputPhone.value = client.phone || '';
+            suggestionsBox.classList.add('hidden');
+            existingIndicator.classList.remove('hidden');
+            inputPrice.focus();
+        }
+
+        // Guardar Venta desde el formulario principal
+        document.getElementById('sale-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const rawName = inputName.value.trim();
+            const rawPhone = inputPhone.value.trim();
+            const price = parseFloat(inputPrice.value);
+            const note = inputNote.value.trim();
+
+            if (!rawName || isNaN(price) || price <= 0) {
+                showToast('Ingresa un nombre y un precio válido', 'error');
+                return;
+            }
+
+            const normName = normalizeString(rawName);
+            let client = state.clients.find(c => normalizeString(c.name) === normName);
+
+            const newItem = {
+                id: 'item_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+                price: price,
+                note: note,
+                timestamp: Date.now()
+            };
+
+            if (client) {
+                client.items.push(newItem);
+                if (rawPhone) client.phone = rawPhone;
+                client.updatedAt = Date.now();
+                showToast(`+${formatMoney(price)} sumado a ${client.name}`);
+            } else {
+                client = {
+                    id: 'cli_' + Date.now(),
+                    name: rawName,
+                    phone: rawPhone,
+                    items: [newItem],
+                    updatedAt: Date.now()
+                };
+                state.clients.unshift(client);
+                showToast(`Nueva clienta: ${client.name} (${formatMoney(price)})`);
+            }
+
+            saveState();
+            renderAll();
+
+            // Limpiar formulario y enfocar nombre para la siguiente prenda
+            inputName.value = '';
+            inputPhone.value = '';
+            inputPrice.value = '';
+            inputNote.value = '';
+            existingIndicator.classList.add('hidden');
+            suggestionsBox.classList.add('hidden');
+            inputName.focus();
+        });
+
+        // Sumar prenda rápido directo desde la tarjeta de una clienta
+        function quickAddToClient(clientId) {
+            const client = state.clients.find(c => c.id === clientId);
+            if (!client) return;
+            inputName.value = client.name;
+            inputPhone.value = client.phone || '';
+            existingIndicator.classList.remove('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            setTimeout(() => inputPrice.focus(), 200);
+        }
+
+        // Agregar inline dentro de la tarjeta
+        function toggleInlineAdd(clientId) {
+            const box = document.getElementById(`inline-add-${clientId}`);
+            if (!box) return;
+            box.classList.toggle('hidden');
+            if (!box.classList.contains('hidden')) {
+                const priceInput = document.getElementById(`inline-price-${clientId}`);
+                if (priceInput) priceInput.focus();
+            }
+        }
+
+        function submitInlineAdd(e, clientId) {
+            e.preventDefault();
+            const client = state.clients.find(c => c.id === clientId);
+            if (!client) return;
+
+            const priceEl = document.getElementById(`inline-price-${clientId}`);
+            const noteEl = document.getElementById(`inline-note-${clientId}`);
+            const price = parseFloat(priceEl.value);
+            const note = noteEl.value.trim();
+
+            if (isNaN(price) || price <= 0) {
+                showToast('Ingresa un precio válido', 'error');
+                return;
+            }
+
+            client.items.push({
+                id: 'item_' + Date.now(),
+                price: price,
+                note: note,
+                timestamp: Date.now()
+            });
+            client.updatedAt = Date.now();
+
+            saveState();
+            renderAll();
+            showToast(`+${formatMoney(price)} sumado a ${client.name}`);
+        }
+
+        // Eliminar una prenda puntual de una clienta
+        function removeItem(clientId, itemId) {
+            const client = state.clients.find(c => c.id === clientId);
+            if (!client) return;
+
+            client.items = client.items.filter(i => i.id !== itemId);
+            if (client.items.length === 0) {
+                // Si se quedó sin prendas, preguntar si eliminar la tarjeta o dejarla en $0
+                state.clients = state.clients.filter(c => c.id !== clientId);
+                showToast(`Se eliminó a ${client.name} (sin prendas)`, 'info');
+            } else {
+                showToast('Prenda eliminada', 'info');
+            }
+            saveState();
+            renderAll();
+        }
+
+        // Eliminar clienta completa
+        function confirmDeleteClient(clientId) {
+            const client = state.clients.find(c => c.id === clientId);
+            if (!client) return;
+            openConfirmModal(
+                'Eliminar clienta',
+                `¿Seguro que quieres borrar a "${client.name}" y todas sus prendas anotadas?`,
+                () => {
+                    state.clients = state.clients.filter(c => c.id !== clientId);
+                    saveState();
+                    renderAll();
+                    showToast('Clienta eliminada', 'info');
+                }
+            );
+        }
+
+        // Modal de teléfono
+        let editingPhoneClientId = null;
+        function openPhoneModal(clientId) {
+            const client = state.clients.find(c => c.id === clientId);
+            if (!client) return;
+            editingPhoneClientId = clientId;
+            document.getElementById('phone-modal-client').textContent = client.name;
+            const inp = document.getElementById('phone-modal-input');
+            inp.value = client.phone || '';
+            const modal = document.getElementById('phone-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            setTimeout(() => inp.focus(), 100);
+        }
+
+        function closePhoneModal() {
+            const modal = document.getElementById('phone-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            editingPhoneClientId = null;
+        }
+
+        function savePhoneModal() {
+            if (!editingPhoneClientId) return;
+            const client = state.clients.find(c => c.id === editingPhoneClientId);
+            if (client) {
+                client.phone = document.getElementById('phone-modal-input').value.trim();
+                saveState();
+                renderAll();
+                showToast('Teléfono actualizado');
+            }
+            closePhoneModal();
+        }
+
+        // Generar mensaje de cobro y abrir WhatsApp / Copiar
+        function buildClientMessage(client) {
+            const total = client.items.reduce((acc, item) => acc + item.price, 0);
+            const lines = client.items.map((item, idx) => {
+                const noteTxt = item.note ? ` (${item.note})` : '';
+                return `• Prenda ${idx + 1}${noteTxt}: ${formatMoney(item.price)}`;
+            });
+
+            return `¡Hola ${client.name}! Gracias por acompañarnos en *${state.title}* 💕\n\nTe paso el detalle de tus compras:\n${lines.join('\n')}\n\n*TOTAL A ABONAR: ${formatMoney(total)}*\n\n¡Avisame cómo coordinamos! ✨`;
+        }
+
+        function copyClientBill(clientId) {
+            const client = state.clients.find(c => c.id === clientId);
+            if (!client) return;
+            const msg = buildClientMessage(client);
+            copyTextToClipboard(msg);
+        }
+
+        function sendWhatsAppBill(clientId) {
+            const client = state.clients.find(c => c.id === clientId);
+            if (!client) return;
+            const msg = buildClientMessage(client);
+            copyTextToClipboard(msg);
+
+            if (!client.phone) {
+                openPhoneModal(clientId);
+                showToast('Mensaje copiado. Agrega su número para abrir WhatsApp', 'info');
+                return;
+            }
+
+            // Limpiar teléfono para formato Uruguay (+598) o internacional
+            let cleanDigits = client.phone.replace(/\D/g, '');
+            if (cleanDigits.length === 9 && cleanDigits.startsWith('09')) {
+                cleanDigits = '598' + cleanDigits.substring(1);
+            } else if (cleanDigits.length === 8 && cleanDigits.startsWith('9')) {
+                cleanDigits = '598' + cleanDigits;
+            }
+
+            const url = `https://wa.me/${cleanDigits}?text=${encodeURIComponent(msg)}`;
+            window.open(url, '_blank', 'noopener,noreferrer');
+        }
+
+        // Copiar resumen completo de todo el vivo
+        function copyFullSummary() {
+            if (state.clients.length === 0) return;
+            let grandTotal = 0;
+            const lines = state.clients.map(c => {
+                const sub = c.items.reduce((s, i) => s + i.price, 0);
+                grandTotal += sub;
+                const pricesStr = c.items.map(i => `${formatMoney(i.price)}${i.note ? `(${i.note})` : ''}`).join(' + ');
+                return `👤 *${c.name}*${c.phone ? ` (${c.phone})` : ''}: ${pricesStr} = *${formatMoney(sub)}*`;
+            });
+
+            const text = `📊 *RESUMEN - ${state.title}*\n\n${lines.join('\n')}\n\n💰 *TOTAL GENERAL DEL VIVO: ${formatMoney(grandTotal)}* (${state.clients.length} clientas)`;
+            copyTextToClipboard(text);
+        }
+
+        // ==========================================
+        // LÓGICA DE SORTEO DE COMPARTIDOS
+        // ==========================================
+        const inputSharer = document.getElementById('input-sharer');
+
+        document.getElementById('sharer-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const rawName = inputSharer.value.trim();
+            if (!rawName) return;
+
+            const norm = normalizeString(rawName);
+            const exists = state.sharers.some(s => normalizeString(s.name) === norm);
+
+            if (exists) {
+                showToast(`"${rawName}" ya está anotado/a en el sorteo`, 'error');
+                inputSharer.select();
+                return;
+            }
+
+            state.sharers.push({
+                id: 'sh_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
+                name: rawName
+            });
+
+            saveState();
+            renderRaffle();
+            updateHeaderStats();
+            showToast(`#${state.sharers.length} ${rawName} agregado al sorteo`);
+            inputSharer.value = '';
+            inputSharer.focus();
+        });
+
+        function removeSharer(sharerId) {
+            const idx = state.sharers.findIndex(s => s.id === sharerId);
+            if (idx === -1) return;
+            const removed = state.sharers[idx];
+            state.sharers.splice(idx, 1);
+
+            if (state.currentWinnerId === sharerId) {
+                state.currentWinnerId = null;
+                state.winnerConfirmed = false;
+            }
+
+            saveState();
+            renderRaffle();
+            updateHeaderStats();
+            showToast(`Eliminado: ${removed.name}`, 'info');
+        }
+
+        let isDrawing = false;
+
+        function startRaffleDraw() {
+            if (isDrawing) return;
+            if (state.sharers.length === 0) {
+                showToast('Anota al menos 1 persona que compartió para sortear', 'error');
+                inputSharer.focus();
+                return;
+            }
+
+            isDrawing = true;
+            state.winnerConfirmed = false;
+
+            const idleMsg = document.getElementById('raffle-idle-msg');
+            const resultContent = document.getElementById('raffle-result-content');
+            const statusLabel = document.getElementById('raffle-status-label');
+            const winnerNumEl = document.getElementById('raffle-winner-number');
+            const winnerNameEl = document.getElementById('raffle-winner-name');
+            const postActions = document.getElementById('raffle-post-actions');
+            const displayBox = document.getElementById('raffle-display-box');
+            const drawBtn = document.getElementById('btn-draw-winner');
+
+            idleMsg.classList.add('hidden');
+            resultContent.classList.remove('hidden');
+            postActions.classList.add('hidden');
+            displayBox.classList.remove('winner-glow');
+            statusLabel.textContent = '🎲 SORTEANDO ENTRE LOS COMPARTIDOS...';
+            drawBtn.disabled = true;
+            drawBtn.classList.add('opacity-70');
+
+            // Animación rápida cambiando números y nombres durante 1.5 segundos
+            let ticks = 0;
+            const maxTicks = 18;
+            const interval = setInterval(() => {
+                const randIdx = Math.floor(Math.random() * state.sharers.length);
+                const tempPerson = state.sharers[randIdx];
+                winnerNumEl.textContent = `#${randIdx + 1}`;
+                winnerNameEl.textContent = tempPerson.name;
+                ticks++;
+
+                if (ticks >= maxTicks) {
+                    clearInterval(interval);
+                    finalizeRaffleDraw();
+                }
+            }, 80);
+        }
+
+        function finalizeRaffleDraw() {
+            const finalIdx = Math.floor(Math.random() * state.sharers.length);
+            const winner = state.sharers[finalIdx];
+
+            state.currentWinnerId = winner.id;
+            isDrawing = false;
+
+            const drawBtn = document.getElementById('btn-draw-winner');
+            drawBtn.disabled = false;
+            drawBtn.classList.remove('opacity-70');
+
+            saveState();
+            renderRaffle();
+        }
+
+        function confirmWinnerPresent() {
+            state.winnerConfirmed = true;
+            saveState();
+            renderRaffle();
+            showToast('🎉 ¡Ganador/a confirmado/a!');
+        }
+
+        function removeAbsentAndRedraw() {
+            if (!state.currentWinnerId) return;
+            const idx = state.sharers.findIndex(s => s.id === state.currentWinnerId);
+            if (idx !== -1) {
+                const absentPerson = state.sharers[idx];
+                state.absentSharers.push(absentPerson.name);
+                state.sharers.splice(idx, 1);
+                showToast(`❌ ${absentPerson.name} eliminado por no estar. Re-sorteando...`, 'info');
+            }
+
+            state.currentWinnerId = null;
+            state.winnerConfirmed = false;
+            saveState();
+            renderRaffle();
+            updateHeaderStats();
+
+            if (state.sharers.length > 0) {
+                setTimeout(() => startRaffleDraw(), 300);
+            } else {
+                showToast('No quedan más participantes en la lista', 'error');
+            }
+        }
+
+        // ==========================================
+        // RENDERIZADO GENERAL
+        // ==========================================
+        function updateHeaderStats() {
+            let totalRevenue = 0;
+            let totalItems = 0;
+            let topClient = null;
+            let topAmount = 0;
+
+            state.clients.forEach(c => {
+                const clientTotal = c.items.reduce((sum, i) => sum + i.price, 0);
+                totalRevenue += clientTotal;
+                totalItems += c.items.length;
+                if (clientTotal > topAmount) {
+                    topAmount = clientTotal;
+                    topClient = c;
+                }
+            });
+
+            document.getElementById('stat-total').textContent = formatMoney(totalRevenue);
+            document.getElementById('stat-clients').textContent = state.clients.length;
+            document.getElementById('stat-items').textContent = `(${totalItems} ${totalItems === 1 ? 'prenda' : 'prendas'})`;
+
+            if (topClient && topAmount > 0) {
+                document.getElementById('stat-top-name').textContent = topClient.name;
+                document.getElementById('stat-top-amount').textContent = formatMoney(topAmount);
+            } else {
+                document.getElementById('stat-top-name').textContent = '—';
+                document.getElementById('stat-top-amount').textContent = '$0';
+            }
+
+            document.getElementById('badge-sales-count').textContent = state.clients.length;
+            document.getElementById('badge-raffle-count').textContent = state.sharers.length;
+        }
+
+        function renderClients() {
+            const listEl = document.getElementById('clients-list');
+            const emptyEl = document.getElementById('empty-sales');
+            const summaryBox = document.getElementById('summary-footer-box');
+            const searchQuery = normalizeString(document.getElementById('search-clients').value);
+            const sortBy = document.getElementById('sort-clients').value;
+
+            if (state.clients.length === 0) {
+                listEl.innerHTML = '';
+                emptyEl.classList.remove('hidden');
+                summaryBox.classList.add('hidden');
+                return;
+            }
+
+            emptyEl.classList.add('hidden');
+            summaryBox.classList.remove('hidden');
+
+            // Determinar quién tiene la mayor compra para ponerle corona en su tarjeta
+            let maxTotal = 0;
+            state.clients.forEach(c => {
+                const t = c.items.reduce((s, i) => s + i.price, 0);
+                if (t > maxTotal) maxTotal = t;
+            });
+
+            // Filtrar y ordenar
+            let filtered = state.clients.filter(c => normalizeString(c.name).includes(searchQuery));
+
+            filtered.sort((a, b) => {
+                if (sortBy === 'highest') {
+                    const totA = a.items.reduce((s, i) => s + i.price, 0);
+                    const totB = b.items.reduce((s, i) => s + i.price, 0);
+                    return totB - totA;
+                }
+                if (sortBy === 'alpha') {
+                    return a.name.localeCompare(b.name, 'es');
+                }
+                // Default: reciente
+                return (b.updatedAt || 0) - (a.updatedAt || 0);
+            });
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `<div class="col-span-full text-center py-8 text-slate-500 text-sm bg-white rounded-2xl border border-slate-200">No se encontró ninguna clienta con ese nombre.</div>`;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(client => {
+                const total = client.items.reduce((s, i) => s + i.price, 0);
+                const isTopBuyer = total > 0 && total === maxTotal;
+
+                const itemsChips = client.items.map(item => `
+                    <span class="inline-flex items-center gap-1.5 bg-slate-100 border border-slate-200 text-slate-800 px-2.5 py-1 rounded-lg text-sm font-bold">
+                        <span>${formatMoney(item.price)}</span>
+                        ${item.note ? `<span class="text-xs font-semibold text-brand-600 bg-brand-50 px-1.5 py-0.2 rounded">${escapeHtml(item.note)}</span>` : ''}
+                        <button type="button" onclick="removeItem('${client.id}', '${item.id}')" title="Borrar prenda" class="ml-0.5 text-slate-400 hover:text-rose-600 font-black text-xs px-1 rounded">✕</button>
+                    </span>
+                `).join('');
+
+                return `
+                    <article class="bg-white rounded-2xl p-4 shadow-sm border ${isTopBuyer ? 'border-amber-400 ring-2 ring-amber-400/20' : 'border-slate-200'} flex flex-col justify-between transition">
+                        <div>
+                            <!-- Cabecera tarjeta -->
+                            <div class="flex items-start justify-between gap-2 mb-2.5">
+                                <div class="min-w-0">
+                                    <div class="flex items-center gap-1.5 flex-wrap">
+                                        <h3 class="text-base sm:text-lg font-extrabold text-slate-900 truncate">${escapeHtml(client.name)}</h3>
+                                        ${isTopBuyer ? `<span class="inline-flex items-center gap-0.5 text-[11px] font-extrabold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">👑 Mayor compra</span>` : ''}
+                                    </div>
+                                    <button type="button" onclick="openPhoneModal('${client.id}')" class="mt-0.5 inline-flex items-center gap-1 text-xs font-semibold ${client.phone ? 'text-slate-600 hover:text-brand-600' : 'text-brand-600 hover:underline'}">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path></svg>
+                                        <span>${client.phone ? escapeHtml(client.phone) : '+ Agregar teléfono'}</span>
+                                    </button>
+                                </div>
+
+                                <!-- Total Individual Grande -->
+                                <div class="text-right shrink-0">
+                                    <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">Total</span>
+                                    <span class="text-xl sm:text-2xl font-black text-brand-600">${formatMoney(total)}</span>
+                                </div>
+                            </div>
+
+                            <!-- Lista de Prendas / Montos (como en el cuaderno) -->
+                            <div class="flex flex-wrap gap-1.5 my-3">
+                                ${itemsChips}
+                            </div>
+
+                            <!-- Mini Formulario Inline para sumar prenda al toque -->
+                            <form id="inline-add-${client.id}" onsubmit="submitInlineAdd(event, '${client.id}')" class="hidden mt-2 mb-3 p-2.5 bg-slate-50 rounded-xl border border-slate-200 flex gap-2 items-center animate-pop">
+                                <input type="number" id="inline-price-${client.id}" required min="1" step="any" inputmode="numeric" placeholder="$ Precio"
+                                    class="w-24 px-2.5 py-2 text-sm font-black rounded-lg border border-slate-300 focus:border-brand-500 focus:outline-none">
+                                <input type="text" id="inline-note-${client.id}" placeholder="Nota (opc)"
+                                    class="flex-1 min-w-0 px-2.5 py-2 text-sm rounded-lg border border-slate-300 focus:border-brand-500 focus:outline-none">
+                                <button type="submit" class="px-3 py-2 rounded-lg bg-brand-600 text-white font-bold text-xs shrink-0 hover:bg-brand-700">OK</button>
+                            </form>
+                        </div>
+
+                        <!-- Botonera de Acciones de Tarjeta -->
+                        <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <button type="button" onclick="toggleInlineAdd('${client.id}')" class="px-3 py-2 rounded-xl bg-brand-50 hover:bg-brand-100 text-brand-700 font-bold text-xs sm:text-sm transition flex items-center gap-1">
+                                <span>+ Sumar prenda</span>
+                            </button>
+
+                            <div class="flex items-center gap-1.5">
+                                <button type="button" onclick="copyClientBill('${client.id}')" title="Copiar detalle" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition">
+                                    Copiar
+                                </button>
+                                <button type="button" onclick="sendWhatsAppBill('${client.id}')" class="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm transition flex items-center gap-1 shadow-sm">
+                                    <span>WhatsApp</span>
+                                </button>
+                                <button type="button" onclick="confirmDeleteClient('${client.id}')" title="Eliminar clienta" class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                </button>
+                            </div>
+                        </div>
+                    </article>
+                `;
+            }).join('');
+        }
+
+        function renderRaffle() {
+            const listEl = document.getElementById('sharers-list');
+            const emptyEl = document.getElementById('empty-sharers');
+            const countBadge = document.getElementById('sharers-total-label');
+            const activeCountEl = document.getElementById('raffle-active-count');
+
+            countBadge.textContent = `${state.sharers.length} ${state.sharers.length === 1 ? 'anotado' : 'anotados'}`;
+            activeCountEl.textContent = state.sharers.length;
+
+            // Renderizar caja del ganador actual si existe
+            const idleMsg = document.getElementById('raffle-idle-msg');
+            const resultContent = document.getElementById('raffle-result-content');
+            const statusLabel = document.getElementById('raffle-status-label');
+            const winnerNumEl = document.getElementById('raffle-winner-number');
+            const winnerNameEl = document.getElementById('raffle-winner-name');
+            const postActions = document.getElementById('raffle-post-actions');
+            const displayBox = document.getElementById('raffle-display-box');
+
+            const winnerIndex = state.sharers.findIndex(s => s.id === state.currentWinnerId);
+
+            if (!isDrawing) {
+                if (winnerIndex !== -1) {
+                    const winner = state.sharers[winnerIndex];
+                    idleMsg.classList.add('hidden');
+                    resultContent.classList.remove('hidden');
+                    winnerNumEl.textContent = `#${winnerIndex + 1}`;
+                    winnerNameEl.textContent = winner.name;
+
+                    if (state.winnerConfirmed) {
+                        statusLabel.textContent = '✅ ¡GANADOR/A CONFIRMADO/A EN EL VIVO!';
+                        postActions.classList.add('hidden');
+                        displayBox.classList.add('winner-glow');
+                    } else {
+                        statusLabel.textContent = '🎉 ¡NÚMERO GANADOR! ¿ESTÁ MIRANDO?';
+                        postActions.classList.remove('hidden');
+                        displayBox.classList.add('winner-glow');
+                    }
+                } else {
+                    idleMsg.classList.remove('hidden');
+                    resultContent.classList.add('hidden');
+                    postActions.classList.add('hidden');
+                    displayBox.classList.remove('winner-glow');
+                }
+            }
+
+            // Renderizar lista numerada 1x1
+            if (state.sharers.length === 0) {
+                listEl.innerHTML = '';
+                emptyEl.classList.remove('hidden');
+            } else {
+                emptyEl.classList.add('hidden');
+                listEl.innerHTML = state.sharers.map((person, index) => {
+                    const isWinner = person.id === state.currentWinnerId;
+                    return `
+                        <div class="py-2.5 px-2 flex items-center justify-between gap-3 ${isWinner ? 'bg-amber-50 rounded-xl px-3 my-1 border border-amber-200' : ''}">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <span class="w-8 h-8 rounded-lg ${isWinner ? 'bg-amber-400 text-slate-950' : 'bg-plum-600/10 text-plum-700'} font-black text-sm flex items-center justify-center shrink-0">
+                                    ${index + 1}
+                                </span>
+                                <span class="font-bold text-slate-900 text-base truncate">${escapeHtml(person.name)}</span>
+                                ${isWinner ? `<span class="text-xs font-extrabold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full shrink-0">🏆 Ganador/a</span>` : ''}
+                            </div>
+                            <button type="button" onclick="removeSharer('${person.id}')" title="Eliminar de la lista" class="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"></path></svg>
+                            </button>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // Renderizar eliminados por no estar en el vivo
+            const absentBox = document.getElementById('absent-log-box');
+            const absentList = document.getElementById('absent-list');
+            if (state.absentSharers && state.absentSharers.length > 0) {
+                absentBox.classList.remove('hidden');
+                absentList.innerHTML = state.absentSharers.map(name => `
+                    <span class="text-xs line-through text-slate-400 bg-slate-100 px-2 py-0.5 rounded-md">${escapeHtml(name)}</span>
+                `).join('');
+            } else {
+                absentBox.classList.add('hidden');
+            }
+        }
+
+        function renderAll() {
+            document.getElementById('live-title').value = state.title;
+            updateHeaderStats();
+            renderClients();
+            renderRaffle();
+        }
+
+        // ==========================================
+        // EVENTOS DE CABECERA Y REINICIO
+        // ==========================================
+        document.getElementById('live-title').addEventListener('input', (e) => {
+            state.title = e.target.value;
+            saveState();
+        });
+
+        document.getElementById('search-clients').addEventListener('input', renderClients);
+        document.getElementById('sort-clients').addEventListener('change', renderClients);
+
+        function confirmResetLive() {
+            openConfirmModal(
+                '¿Empezar un nuevo vivo?',
+                'Se borrarán todas las ventas, clientas y la lista del sorteo actual para dejar la planilla en cero.',
+                () => {
+                    state = {
+                        title: getTodayFormatted(),
+                        clients: [],
+                        sharers: [],
+                        absentSharers: [],
+                        currentWinnerId: null,
+                        winnerConfirmed: false
+                    };
+                    saveState();
+                    renderAll();
+                    showToast('✨ Planilla limpia y lista para el nuevo vivo');
+                }
+            );
+        }
+
+        // Inicialización al cargar
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            renderAll();
+        });
+    </script>
+</body>
+</html>
